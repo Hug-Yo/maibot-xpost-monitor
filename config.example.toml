@@ -1,0 +1,42 @@
+# Copy this file to config.toml and adjust the values.
+# config.toml is ignored by Git and must not be committed.
+#
+# admin_users: 允许使用 /修正 的管理员，例如 ["qq:123456789"]；
+#              留空则无人可以使用该命令。
+# screen_name: 要监控的 X 用户名，例如 "example"；首次运行默认只记录基线。
+# proxy_url:   可选 HTTP 代理；留空表示直连。
+# whitelist:   白名单群号；为空时不会向任何群推送。
+# ai_review_model_name: 留空使用 planner 默认模型；可填写 planner 中的模型名以固定模型。
+
+[plugin]
+enabled = true
+config_version = "1.6.0"
+admin_users = []
+
+[monitor]
+screen_name = "example"
+poll_interval_seconds = 600
+proxy_url = ""
+request_timeout = 20.0
+initial_push = false
+test_push_on_load = false
+test_post_id = ""
+render_card = true
+max_replies = 5
+card_style = "light"
+include_media = true
+max_media = 2
+max_text_chars = 1000
+proxy_alert_enabled = true
+proxy_alert_threshold = 3
+proxy_alert_group = ""
+ai_review_enabled = true
+ai_review_model_name = ""
+ai_review_reason_max_chars = 120
+ai_review_timeout_seconds = 60
+
+[push]
+mode = "whitelist"
+whitelist = []
+blacklist = []
+platform = "qq"

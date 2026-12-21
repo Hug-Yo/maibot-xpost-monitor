@@ -1,0 +1,11 @@
+/config.toml
+/config_back/
+/data/
+/state.json
+/x_query_ids.json
+/.env
+/.update_backups/
+/.maibot-release.json
+__pycache__/
+*.pyc
+*.log
