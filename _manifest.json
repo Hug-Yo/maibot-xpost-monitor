@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "id": "github.Hug-Yo.xpost-monitor",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "name": "X 发帖监控",
   "description": "定时监控指定 X（Twitter）用户的最新原创帖，优先渲染包含帖子与最多 5 条回复的截图并推送到群聊；普通帖只推送一次，@grok 帖子会继续跟踪 Grok 回复并在 2 小时内再次推送；截图失败 3 次后回退文本；支持黑白名单、多种截图风格、连续代理/网络失败存活告警、planner 模型 AI 锐评，以及管理员引用图片修正 AI 锐评并撤回旧图。",
   "author": {
