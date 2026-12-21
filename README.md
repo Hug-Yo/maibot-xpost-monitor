@@ -85,6 +85,7 @@ maibot-xpost-monitor/
   _manifest.json      插件清单（manifest v2）
   plugin.py           配置、轮询、截图卡片、Grok 跟踪、渲染重试、名单、推送、命令
   xclient.py          X 访客令牌、时间线/帖子详情/回复、queryId 自动发现、媒体下载
+  assets/fonts/       内置思源黑体可变字体（Source Han Sans SC WOFF2，免 Linux 装字体）
   __init__.py         插件入口导出
   config.example.toml 示例配置；复制为 config.toml 后按需修改
   requirements.txt    额外 Python 依赖
@@ -298,4 +299,5 @@ platform = "qq"
 
 ## 许可证
 
-MIT
+- 插件代码：MIT
+- 内置字体（`assets/fonts/SourceHanSansSC-VF.woff2`，思源黑体 Source Han Sans SC）：SIL Open Font License 1.1 (OFL-1.1)

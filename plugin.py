@@ -78,6 +78,49 @@ AI_REVIEW_LEVEL_RANGES: Dict[str, Tuple[int, int]] = {
 SENT_IMAGE_RETENTION_SECONDS = 7 * 24 * 60 * 60
 MAX_SENT_IMAGE_RECORDS = 200
 
+#: 内置思源黑体（Source Han Sans SC 可变字体），确保无中文字体的 Linux 环境也能正常渲染。
+BUNDLED_FONT_FAMILY = "XPostSourceHanSansSC"
+BUNDLED_FONT_PATH = Path(__file__).resolve().parent / "assets" / "fonts" / "SourceHanSansSC-VF.woff2"
+_BUNDLED_FONT_CSS_CACHE: Optional[str] = None
+
+_DEFAULT_SANS_FONT = (
+    f'"{BUNDLED_FONT_FAMILY}", "Noto Sans CJK SC", "Source Han Sans SC", '
+    '"PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, '
+    '"Segoe UI", Roboto, Helvetica, Arial, "Noto Color Emoji", "Apple Color Emoji", '
+    '"Segoe UI Emoji", sans-serif'
+)
+_PAPER_SERIF_FONT = (
+    f'"Noto Serif CJK SC", "Songti SC", "{BUNDLED_FONT_FAMILY}", Georgia, serif'
+)
+
+
+def _get_bundled_font_css() -> str:
+    """读取并缓存内置思源黑体的 @font-face（data URI，兼容 allow_network=False）。"""
+
+    global _BUNDLED_FONT_CSS_CACHE
+    if _BUNDLED_FONT_CSS_CACHE is not None:
+        return _BUNDLED_FONT_CSS_CACHE
+    try:
+        raw = BUNDLED_FONT_PATH.read_bytes()
+    except OSError:
+        _BUNDLED_FONT_CSS_CACHE = ""
+        return ""
+    if not raw:
+        _BUNDLED_FONT_CSS_CACHE = ""
+        return ""
+    encoded = base64.b64encode(raw).decode("ascii")
+    _BUNDLED_FONT_CSS_CACHE = (
+        "@font-face {\n"
+        f'    font-family: "{BUNDLED_FONT_FAMILY}";\n'
+        f'    src: url("data:font/woff2;base64,{encoded}") format("woff2");\n'
+        "    font-weight: 100 900;\n"
+        "    font-style: normal;\n"
+        "    font-display: block;\n"
+        "  }"
+    )
+    return _BUNDLED_FONT_CSS_CACHE
+
+
 #: 截图卡片风格预设（默认 light / dark / dim 严格对齐 X 官方色彩体系）。
 CARD_STYLES: Dict[str, Dict[str, str]] = {
     "light": {
@@ -91,7 +134,7 @@ CARD_STYLES: Dict[str, Dict[str, str]] = {
         "surface_subtle": "#eff3f4",
         "avatar_bg": "#cfd9de",
         "footer": "#536471",
-        "font": '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif',
+        "font": _DEFAULT_SANS_FONT,
     },
     "dark": {
         "color_scheme": "dark",
@@ -104,7 +147,7 @@ CARD_STYLES: Dict[str, Dict[str, str]] = {
         "surface_subtle": "#1d1f23",
         "avatar_bg": "#2f3336",
         "footer": "#71767b",
-        "font": '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif',
+        "font": _DEFAULT_SANS_FONT,
     },
     "dim": {
         "color_scheme": "dark",
@@ -117,7 +160,7 @@ CARD_STYLES: Dict[str, Dict[str, str]] = {
         "surface_subtle": "#273340",
         "avatar_bg": "#38444d",
         "footer": "#8b98a5",
-        "font": '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif',
+        "font": _DEFAULT_SANS_FONT,
     },
     "paper": {
         "color_scheme": "light",
@@ -130,7 +173,7 @@ CARD_STYLES: Dict[str, Dict[str, str]] = {
         "surface_subtle": "#e8dfd0",
         "avatar_bg": "#d8cdb8",
         "footer": "#7c7467",
-        "font": '"Noto Serif CJK SC", "Songti SC", Georgia, serif',
+        "font": _PAPER_SERIF_FONT,
     },
     "sakura": {
         "color_scheme": "light",
@@ -143,7 +186,7 @@ CARD_STYLES: Dict[str, Dict[str, str]] = {
         "surface_subtle": "#fae4ec",
         "avatar_bg": "#f0c9d5",
         "footer": "#8e6374",
-        "font": '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif',
+        "font": _DEFAULT_SANS_FONT,
     },
     "ocean": {
         "color_scheme": "light",
@@ -156,7 +199,7 @@ CARD_STYLES: Dict[str, Dict[str, str]] = {
         "surface_subtle": "#d9ecfb",
         "avatar_bg": "#c7d9ee",
         "footer": "#526d88",
-        "font": '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif',
+        "font": _DEFAULT_SANS_FONT,
     },
 }
 
@@ -2323,12 +2366,14 @@ class XPostMonitorPlugin(MaiBotPlugin):
             )
 
         compact_url = post.url.replace("https://", "").replace("http://", "")
+        bundled_font_css = _get_bundled_font_css()
 
         return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <style>
+  {bundled_font_css}
   @layer base, components;
 
   :root {{
