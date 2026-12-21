@@ -155,6 +155,10 @@ class XPost:
     reply_count: int = 0
     retweet_count: int = 0
     view_count: int = 0
+    bookmark_count: int = 0
+    quote_count: int = 0
+    author_avatar_url: str = ""
+    author_verified_type: str = ""
 
 
 @dataclass(frozen=True)
@@ -168,6 +172,8 @@ class XProfile:
     followers: int = 0
     following: int = 0
     profile_url: str = ""
+    avatar_url: str = ""
+    verified_type: str = ""
 
 
 @dataclass
@@ -247,6 +253,36 @@ def _tweet_media(tweet: Dict[str, Any]) -> List[XMedia]:
     return media
 
 
+def _author_avatar_url(author: Dict[str, Any]) -> str:
+    """提取作者头像地址，并优先替换为更清晰的 _bigger 规格。"""
+
+    raw = str(
+        _first_dict(author, "avatar").get("image_url")
+        or _first_dict(author, "legacy").get("profile_image_url_https")
+        or ""
+    ).strip()
+    if not raw:
+        return ""
+    return re.sub(r"_normal(\.[a-zA-Z0-9]+)$", r"_bigger\1", raw)
+
+
+def _author_verified_type(author: Dict[str, Any]) -> str:
+    """提取作者认证徽章类型：blue / business / government / 空字符串。"""
+
+    verification = _first_dict(author, "verification")
+    legacy = _first_dict(author, "legacy")
+    vtype = str(verification.get("verified_type") or legacy.get("verified_type") or "").strip().lower()
+    if vtype == "business":
+        return "business"
+    if vtype == "government":
+        return "government"
+    is_blue = bool(author.get("is_blue_verified") or verification.get("is_blue_verified"))
+    is_verified = bool(verification.get("verified") or legacy.get("verified"))
+    if is_blue or is_verified:
+        return "blue"
+    return ""
+
+
 def _parse_tweet(tweet: Dict[str, Any], fallback_screen_name: str) -> Optional[XPost]:
     """把一条 TimelineTweet 结果转换成 XPost。"""
 
@@ -268,6 +304,7 @@ def _parse_tweet(tweet: Dict[str, Any], fallback_screen_name: str) -> Optional[X
     screen_name = str(author_core.get("screen_name") or fallback_screen_name).strip()
     author_name = str(author_core.get("name") or screen_name).strip()
     counts = _first_dict(tweet, "counts")
+    legacy = _first_dict(tweet, "legacy")
     views = _first_dict(tweet, "views")
     mention_entities = tweet.get("mention_entities") or []
     mentions = tuple(
@@ -285,10 +322,14 @@ def _parse_tweet(tweet: Dict[str, Any], fallback_screen_name: str) -> Optional[X
         url=f"https://x.com/{screen_name}/status/{tweet_id}",
         media=_tweet_media(tweet),
         mentions=mentions,
-        like_count=_as_int(counts.get("favorite_count")),
-        reply_count=_as_int(counts.get("reply_count")),
-        retweet_count=_as_int(counts.get("retweet_count")),
+        like_count=_as_int(counts.get("favorite_count") or legacy.get("favorite_count")),
+        reply_count=_as_int(counts.get("reply_count") or legacy.get("reply_count")),
+        retweet_count=_as_int(counts.get("retweet_count") or legacy.get("retweet_count")),
         view_count=_as_int(views.get("count")),
+        bookmark_count=_as_int(counts.get("bookmark_count") or legacy.get("bookmark_count")),
+        quote_count=_as_int(counts.get("quote_count") or legacy.get("quote_count")),
+        author_avatar_url=_author_avatar_url(author),
+        author_verified_type=_author_verified_type(author),
     )
 
 
@@ -704,6 +745,7 @@ class XClient:
         location = str(_first_dict(user_result, "location").get("location") or "").strip()
         relationship = _first_dict(user_result, "relationship_counts")
 
+        profile_source = user_result
         if not bio:
             timeline = _first_dict(user_result, "profile_user_originals_timeline", "timeline")
             instructions = timeline.get("instructions") if isinstance(timeline, dict) else None
@@ -720,6 +762,7 @@ class XClient:
                     author_screen_name and author_screen_name.lower() != fallback_screen_name.lower()
                 ):
                     continue
+                profile_source = author
                 core = author_core
                 bio = str(_first_dict(author, "profile_bio").get("description") or "").strip()
                 location = str(_first_dict(author, "location").get("location") or "").strip()
@@ -736,6 +779,8 @@ class XClient:
             followers=_as_int(relationship.get("followers")),
             following=_as_int(relationship.get("following")),
             profile_url=f"https://x.com/{screen_name}",
+            avatar_url=_author_avatar_url(profile_source),
+            verified_type=_author_verified_type(profile_source),
         )
 
     def _parse_timeline(self, payload: Dict[str, Any], fallback_screen_name: str) -> List[XPost]:
@@ -834,27 +879,35 @@ class XClient:
     # ── 媒体下载 ──
 
     async def download_media(self, media: XMedia, *, max_bytes: int = 8 * 1024 * 1024) -> Optional[bytes]:
-        """下载图片媒体的字节；非图片或超过大小限制时返回 None。"""
+        """下载媒体图片或视频封面字节；超过大小限制或失败时返回 None。"""
 
-        if media.kind != "photo":
+        if media.kind not in {"photo", "video", "animated_gif"}:
             return None
         url = media.url
-        if "name=" not in url:
+        if media.kind == "photo" and "name=" not in url:
             url = f"{url}{'&' if '?' in url else '?'}name=medium"
+        return await self.download_image_url(url, max_bytes=max_bytes)
+
+    async def download_image_url(self, url: str, *, max_bytes: int = 2 * 1024 * 1024) -> Optional[bytes]:
+        """下载任意图片地址（用于头像或帖子媒体）的原始字节。"""
+
+        url = str(url or "").strip()
+        if not url:
+            return None
         client = await self._get_http()
         try:
             response = await client.get(url)
         except httpx.HTTPError as exc:
-            self.logger.warning("下载 X 帖子图片失败：%s (%s)", url, exc)
+            self.logger.warning("下载 X 图片失败：%s (%s)", url, exc)
             return None
         if response.status_code >= 400:
-            self.logger.warning("下载 X 帖子图片失败：HTTP %s %s", response.status_code, url)
+            self.logger.warning("下载 X 图片失败：HTTP %s %s", response.status_code, url)
             return None
         content_type = response.headers.get("content-type", "")
         if content_type and not content_type.startswith("image/"):
-            self.logger.warning("X 帖子媒体不是图片：%s (%s)", url, content_type)
+            self.logger.warning("X 媒体响应不是图片：%s (%s)", url, content_type)
             return None
         if len(response.content) > max_bytes:
-            self.logger.warning("X 帖子图片过大，已跳过：%s (%d 字节)", url, len(response.content))
+            self.logger.warning("X 图片过大，已跳过：%s (%d 字节)", url, len(response.content))
             return None
         return response.content

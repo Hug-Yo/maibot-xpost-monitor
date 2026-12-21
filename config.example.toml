@@ -10,7 +10,7 @@
 
 [plugin]
 enabled = true
-config_version = "1.6.0"
+config_version = "1.7.0"
 admin_users = []
 
 [monitor]
